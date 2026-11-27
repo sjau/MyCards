@@ -84,6 +84,8 @@ h3.sh{font-size:22px;font-weight:600;margin:22px 4px 6px}.sn{font-size:20px}
 .modal>div{background:var(--bg);width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
 .seg{display:flex;gap:6px;margin:8px 0}.seg .btn{flex:1}.btn.on{background:var(--acc);color:#fff}
 #zoom{background:#000;z-index:8;display:none;overflow:auto}#zoom img{width:100%;display:block}#zoom.z img{width:260%}
+#view .cap{display:flex;align-items:center;gap:10px}#view .cap .dl{margin-left:auto;flex:none;border:1px solid var(--line);background:var(--surf);color:var(--acc);border-radius:14px;padding:4px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+#dlall{font-size:16px;padding:10px 0 4px;text-align:left}#zoom .zdl{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);border:0;border-radius:22px;background:rgba(255,255,255,.18);color:#fff;font:inherit;font-size:17px;font-weight:600;padding:12px 24px;cursor:pointer;backdrop-filter:blur(12px)}
 </style></head><body>
 <div id="app">
  <div class="top"><button class="ib" id="sync" title="Settings"><svg viewBox="0 0 24 24" style="width:24px;height:24px;display:block;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1 id="ttl">Cards</h1><button id="addb" aria-label="Add card">+</button></div>
@@ -129,7 +131,14 @@ const iconHTML=(c,src)=>c.icon?`<img src="${src||iu(c.icon)}">`:(!CARD(c)&&c.cou
 const thumb=c=>{const l=cur_(c);return (l.find(i=>i.side==='front')||l[0]||(c.imgs||[])[0])?.n};
 const srt=a=>[...a].sort((x,y)=>'front,back,other'.indexOf(x.side)-'front,back,other'.indexOf(y.side));
 const capText=m=>SIDES.find(x=>x[0]===m.side)[1]+(m.label?' – '+m.label:'')+(m.old?' (old)':'');
-const imgTag=m=>`<div class="cap">${esc(capText(m))}</div><img class="p" src="${iu(m.n)}">`;
+const imgTag=m=>`<div class="cap"><span>${esc(capText(m))}</span><button class="dl" data-dl="${m.n}" title="Download this picture">↓ Save</button></div><img class="p" data-n="${m.n}" src="${iu(m.n)}">`;
+
+/* ---------- download pictures ---------- */
+const safeN=s=>String(s||'photo').replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80)||'photo';
+async function dlImg(n,f){const r=await fetch(iu(n));if(!r.ok)throw 0;const b=await r.blob(),u=URL.createObjectURL(b),a=document.createElement('a');
+  a.href=u;a.download=safeN(f)+'.'+(b.type.includes('png')?'png':'jpg');a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
+const dlOne=(c,m)=>dlImg(m.n,full(c)+' '+capText(m)).catch(()=>toast('Could not download this picture'));
+async function dlAll(c,list){toast('Downloading '+list.length+' pictures');for(const m of list){try{await dlImg(m.n,full(c)+' '+capText(m))}catch{toast('Download failed');return}if(m!==list[list.length-1])await new Promise(r=>setTimeout(r,700))}}
 
 /* ---------- sync ---------- */
 async function api(a,opt={},q=''){const r=await fetch(`api.php?a=${a}${q}`,{...opt,headers:{'X-Token':token,...(opt.headers||{})}});if(!r.ok)throw new Error(r.status);return r}
@@ -212,8 +221,8 @@ let wl=null;
 const ICN={n:'<svg viewBox="0 0 24 24"><path d="M5 4h10l4 4v12H5z"/><path d="M8 12h8M8 16h6"/></svg>',c:'<svg viewBox="0 0 24 24"><path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',s:'<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 11l7.6-4M8.2 13l7.6 4"/></svg>',m:'<svg viewBox="0 0 24 24"><path d="M4 9h13l-3-3m3 3l-3 3M20 15H7l3-3m-3 3l3 3"/></svg>'};
 function fillView(c){
   const v=$('#view'),loy=CARD(c),id=c.id,wr=role!=='read';
-  const olds=srt((c.imgs||[]).filter(i=>i.old));
-  const photos=`${srt(cur_(c)).map(imgTag).join('')}${olds.length?`<details><summary style="color:var(--mute);margin:10px 0">Older versions (${olds.length})</summary>${olds.map(imgTag).join('')}</details>`:''}`;
+  const olds=srt((c.imgs||[]).filter(i=>i.old)),now=srt(cur_(c));
+  const photos=`${now.length>1?`<button class="lnk" id="dlall">↓ Download all ${now.length} pictures</button>`:''}${now.map(imgTag).join('')}${olds.length?`<details><summary style="color:var(--mute);margin:10px 0">Older versions (${olds.length})</summary>${olds.map(imgTag).join('')}</details>`:''}`;
   const notes=c.notes?`<div class="notes">${esc(c.notes)}</div>`:'';
   const codeBox=c.code?`<div class="code"><div id="bc"></div><div class="num">${esc(c.code)}</div></div>`:'';
   const acts=`<div class="acts">${wr?`<button data-a="n">${ICN.n}Notes</button><button data-a="p">${ICN.c}Card Pictures</button><button data-a="m">${ICN.m}Move</button>`:''}<button data-a="s">${ICN.s}Share Card</button></div>`;
@@ -226,7 +235,9 @@ function fillView(c){
   const pn=v.querySelector('#pn');if(pn)pn.onclick=()=>{c.pin=!c.pin;c.u=Date.now();save();push(c).catch(()=>{});pn.querySelector('svg').style.fill=c.pin?'currentColor':'none';toast(c.pin?'Pinned':'Unpinned')};
   const ed=v.querySelector('#ed');if(ed)ed.onclick=()=>openEdit(id);
   v.querySelectorAll('.acts [data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;if(a==='n')openNotes(c);if(a==='p')openEdit(id,undefined,true);if(a==='m')openMove(c);if(a==='s')shareCard(c)});
-  v.querySelectorAll('img.p').forEach(i=>i.onclick=()=>{const z=$('#zoom');z.className='ov';z.innerHTML=`<img src="${i.src}">`;z.onclick=back;show(z);z.style.display='block'});
+  v.querySelectorAll('[data-dl]').forEach(b=>b.onclick=e=>{e.stopPropagation();const m=(c.imgs||[]).find(x=>x.n===b.dataset.dl);m&&dlOne(c,m)});
+  const da=v.querySelector('#dlall');if(da)da.onclick=()=>dlAll(c,now);
+  v.querySelectorAll('img.p').forEach(i=>i.onclick=()=>{const z=$('#zoom'),m=(c.imgs||[]).find(x=>x.n===i.dataset.n);z.className='ov';z.innerHTML=`<img src="${i.src}"><button class="zdl">↓ Download</button>`;z.querySelector('.zdl').onclick=e=>{e.stopPropagation();m&&dlOne(c,m)};z.onclick=back;show(z);z.style.display='block'});
 }
 async function shareCard(c){const t=`${full(c)}: ${c.code}`;try{if(navigator.share)await navigator.share({title:c.name,text:t});else{await navigator.clipboard.writeText(t);alert('Copied to clipboard.')}}catch{}}
 function openNotes(c){const md=$('#ask');
@@ -679,7 +690,7 @@ function openSettings(){const md=$('#ask');
 $('#sync').onclick=openSettings;
 
 /* ---------- start ---------- */
-const VER='v46';
+const VER='v47';
 addEventListener('error',e=>{const d=$('#dot');if(d)d.textContent='error: '+e.message});
 if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='update'&&!stack.length)location.reload()});
 render();
