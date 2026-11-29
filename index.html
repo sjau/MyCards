@@ -102,6 +102,8 @@ h3.sh{font-size:22px;font-weight:600;margin:22px 4px 6px}.sn{font-size:20px}
 <script>
 const CATS=[['loyalty','Cards'],['member','Clubs'],['id','IDs'],['docs','Docs'],['other','Other']];
 const CARD=c=>c.cat==='loyalty'||c.cat==='member'; // cards render with the big logo + code; the rest as documents
+const is2D=f=>f==='QR'||f==='PDF417'||f==='DATAMATRIX';
+const hideNum=c=>c.nonum===1||(!('nonum' in c)&&is2D(c.fmt)); // a 2D code already carries the number: hide it unless the card says otherwise
 const COLORS=['#1f3a34','#b3261e','#1d4ed8','#6d28d9','#b45309','#0f766e','#374151','#be185d'];
 const FMTS=[['QR','QR code'],['CODE128','Code 128'],['EAN13','EAN-13'],['EAN8','EAN-8'],['UPC','UPC-A'],['CODE39','Code 39'],['ITF','ITF'],['PDF417','PDF417'],['DATAMATRIX','Data Matrix'],['none','Number only']];
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -224,7 +226,7 @@ function fillView(c){
   const olds=srt((c.imgs||[]).filter(i=>i.old)),now=srt(cur_(c));
   const photos=`${now.length>1?`<button class="lnk" id="dlall">↓ Download all ${now.length} pictures</button>`:''}${now.map(imgTag).join('')}${olds.length?`<details><summary style="color:var(--mute);margin:10px 0">Older versions (${olds.length})</summary>${olds.map(imgTag).join('')}</details>`:''}`;
   const notes=c.notes?`<div class="notes">${esc(c.notes)}</div>`:'';
-  const codeBox=c.code?`<div class="code"><div id="bc"></div><div class="num">${esc(c.code)}</div></div>`:'';
+  const codeBox=c.code?`<div class="code"><div id="bc"></div>${hideNum(c)?'':`<div class="num">${esc(c.code)}</div>`}</div>`:'';
   const acts=`<div class="acts">${wr?`<button data-a="n">${ICN.n}Notes</button><button data-a="p">${ICN.c}Card Pictures</button><button data-a="m">${ICN.m}Move</button>`:''}<button data-a="s">${ICN.s}Share Card</button></div>`;
   const banner=c.country&&!loy?`<div class="lc" style="background:linear-gradient(135deg,${c.color},${shade(c.color)});text-align:center"><div style="font-size:72px;line-height:1.15">${flag(c.country)}</div><div class="tg" style="font-size:15px">${esc((c.dtype&&DTS.find(x=>x[0]===c.dtype)[1]||'')+' · '+countryName(c.country))}</div></div>`:'';
   v.innerHTML=`<div class="bar"><button class="ib" id="b1">←</button><h2>${esc(loy?c.name:full(c))}</h2>${wr?`<button class="ib" id="pn"><svg viewBox="0 0 24 24" style="width:22px;height:22px;display:block;stroke:currentColor;fill:${c.pin?'currentColor':'none'};stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M9 4h6l-1 5 4 4v2H6v-2l4-4z"/><path d="M12 15v6"/></svg></button><button class="tl" id="ed">Edit</button>`:''}</div><div class="pane">`+
@@ -294,14 +296,16 @@ function openAdd(x,r){
     <label>Card number</label><input class="in" id="ac" value="${esc(s.code)}" autocomplete="off">
     <label>Barcode type</label><select class="in" id="af">${FMTS.map(([k,n])=>`<option value="${k}" ${k===s.fmt?'selected':''}>${n}</option>`).join('')}</select>
     ${ecHTML(s)}
+    <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="ahid" ${hideNum(s)?'checked':''}> Hide the number under the code</label>
     <label>Label (optional, e.g. whose card it is)</label><input class="in" id="al" placeholder="e.g. Anna">
     ${x?'':`<label>Colour</label><div class="sw">${COLORS.map(k=>`<i data-k="${k}" style="background:${k}" class="${k===s.color?'on':''}"></i>`).join('')}</div>`}
     <button class="btn pri" id="as" style="width:100%;margin-top:22px;padding:14px;font-size:18px">Add card</button></div>`;
-  const prev=()=>{const h=a.querySelector('#ah');h.innerHTML=`<div class="lc2" style="margin-bottom:6px">${headHTML(s,isrc)}${s.code?`<div class="code"><div id="bc"></div><div class="num">${esc(s.code)}</div></div>`:''}</div>`;if(s.code)drawCode(h.querySelector('#bc'),s)};
+  const prev=()=>{const h=a.querySelector('#ah');h.innerHTML=`<div class="lc2" style="margin-bottom:6px">${headHTML(s,isrc)}${s.code?`<div class="code"><div id="bc"></div>${hideNum(s)?'':`<div class="num">${esc(s.code)}</div>`}</div>`:''}</div>`;if(s.code)drawCode(h.querySelector('#bc'),s)};
   a.querySelector('#ab').onclick=back;
   a.querySelector('#ac').oninput=ev=>{s.code=ev.target.value.trim();prev()};
   a.querySelector('#af').onchange=ev=>{s.fmt=ev.target.value;a.querySelector('#ecr').hidden=s.fmt!=='QR';prev()};
   a.querySelector('#ec').onchange=ev=>{s.ec=ev.target.value;prev()};
+  a.querySelector('#ahid').onchange=ev=>{s.nonum=ev.target.checked?1:0;prev()};
   a.querySelector('#al').oninput=ev=>{s.label=ev.target.value.trim();prev()};
   const an=a.querySelector('#an');if(an)an.oninput=ev=>{s.name=ev.target.value.trim();prev()};
   a.querySelector('#at').onchange=ev=>{s.cat=ev.target.value};
@@ -346,7 +350,7 @@ function openEdit(id,pre,showPhotos){
   const s=old?{...old,imgs:old.imgs.map(i=>({...i}))}:{id:rid(),name:'',cat:tab,code:'',fmt:'QR',color:COLORS[0],imgs:[],notes:'',...(pre||{})};
   const blobs={},urls={},e=$('#edit');
   const pu=m=>blobs[m.n]?(urls[m.n]||(urls[m.n]=URL.createObjectURL(blobs[m.n]))):iu(m.n);
-  const grab=()=>{const nn=e.querySelector('#n');if(nn)s.name=nn.value;const lb2=e.querySelector('#lb2');if(lb2)s.label=lb2.value.trim();s.cat=e.querySelector('#c').value;s.code=e.querySelector('#cd').value.trim();s.fmt=e.querySelector('#f').value;s.notes=e.querySelector('#nt').value;const ec=e.querySelector('#ec');if(ec)s.ec=ec.value;const dm=e.querySelector('#dm');if(dm)s.dom=dm.value.trim();const dt=e.querySelector('#dt');if(dt){s.dtype=dt.value;s.country=e.querySelector('#co').value}};
+  const grab=()=>{const nn=e.querySelector('#n');if(nn)s.name=nn.value;const lb2=e.querySelector('#lb2');if(lb2)s.label=lb2.value.trim();s.cat=e.querySelector('#c').value;s.code=e.querySelector('#cd').value.trim();s.fmt=e.querySelector('#f').value;s.notes=e.querySelector('#nt').value;const ec=e.querySelector('#ec');if(ec)s.ec=ec.value;const dm=e.querySelector('#dm');if(dm)s.dom=dm.value.trim();const dt=e.querySelector('#dt');if(dt){s.dtype=dt.value;s.country=e.querySelector('#co').value}const hd=e.querySelector('#nn');if(hd)s.nonum=hd.checked?1:0};
   const T=k=>SIDES.find(x=>x[0]===k)[1];
   const draw=()=>{
     const tile=m=>`<div data-i="${s.imgs.indexOf(m)}" style="${m.old?'opacity:.6':''}"><img src="${pu(m)}"><span class="bd">${esc(capText(m))}</span></div>`;
@@ -361,6 +365,7 @@ function openEdit(id,pre,showPhotos){
     ${!CARD(s)?`<div style="margin-top:8px"><button class="btn" id="mz" style="width:100%">Scan MRZ (camera or photo)</button></div>`:''}
     <label>Barcode format</label><select class="in" id="f">${FMTS.map(([k,n])=>`<option value="${k}" ${k===s.fmt?'selected':''}>${n}</option>`).join('')}</select>
     ${ecHTML(s)}
+    <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="nn" ${hideNum(s)?'checked':''}> Hide the number under the code</label>
     ${s.art?'':`<label>Colour</label><div class="sw">${COLORS.map(k=>`<i data-k="${k}" style="background:${k}" class="${k===s.color?'on':''}"></i>`).join('')}</div>`}
     ${s.art?'<span hidden>':''}<label>Or any colour</label><input type="color" id="cp" value="${/^#[0-9a-f]{6}$/i.test(s.color)?s.color:'#1f3a34'}" style="width:100%;height:42px;border:0;background:none;padding:0">${s.art?'</span>':''}
     ${s.art?'':`<label>Icon (shown on the home screen instead of the photos)</label>
@@ -690,7 +695,7 @@ function openSettings(){const md=$('#ask');
 $('#sync').onclick=openSettings;
 
 /* ---------- start ---------- */
-const VER='v48';
+const VER='v49';
 addEventListener('error',e=>{const d=$('#dot');if(d)d.textContent='error: '+e.message});
 if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='update'&&!stack.length)location.reload()});
 render();
