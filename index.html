@@ -86,6 +86,9 @@ h3.sh{font-size:22px;font-weight:600;margin:22px 4px 6px}.sn{font-size:20px}
 #zoom{background:#000;z-index:8;display:none;overflow:auto}#zoom img{width:100%;display:block}#zoom.z img{width:260%}
 #view .cap{display:flex;align-items:center;gap:10px}#view .cap .dl{margin-left:auto;flex:none;border:1px solid var(--line);background:var(--surf);color:var(--acc);border-radius:14px;padding:4px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 #dlall{font-size:16px;padding:10px 0 4px;text-align:left}#zoom .zdl{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);border:0;border-radius:22px;background:rgba(255,255,255,.18);color:#fff;font:inherit;font-size:17px;font-weight:600;padding:12px 24px;cursor:pointer;backdrop-filter:blur(12px)}
+.xb{position:absolute;top:6px;right:6px;background:#b45309;color:#fff;border-radius:999px;padding:2px 7px;font-size:11px;font-weight:700;line-height:1.25;box-shadow:0 1px 4px rgba(0,0,0,.35)}.xb.exp{background:#b3261e}
+.wb{font-style:normal;display:inline-block;margin-left:4px;padding:0 5px;border-radius:9px;background:#b45309;color:#fff;font-size:11px;line-height:16px;font-weight:700}.wb.exp{background:#b3261e}
+.exphead{grid-column:1/-1;background:rgba(180,83,9,.14);border:1px solid rgba(180,83,9,.5);border-radius:12px;padding:8px 12px;font-size:13px;font-weight:600}.exphead.exp{background:rgba(179,38,30,.13);border-color:rgba(179,38,30,.5)}
 </style></head><body>
 <div id="app">
  <div class="top"><button class="ib" id="sync" title="Settings"><svg viewBox="0 0 24 24" style="width:24px;height:24px;display:block;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1 id="ttl">Cards</h1><button id="addb" aria-label="Add card">+</button></div>
@@ -117,8 +120,19 @@ let cards=L('cards',{}), usage=L('usage',{}), token=L('token',''), role=L('role'
 const iu=n=>`api.php?a=img&n=${n}&t=${encodeURIComponent(token)}`;
 const save=()=>W('cards',cards);
 const SIDES=[['front','Front'],['back','Back'],['other','Other']];
-const norm=c=>{c.imgs=(c.imgs||[]).map(x=>typeof x==='string'?{n:x,side:'other'}:x);return c};
+const norm=c=>{c.imgs=(c.imgs||[]).map(x=>typeof x==='string'?{n:x,side:'other'}:x);if(!c.exp&&c.notes){const m=String(c.notes).match(/expires\s+(\d{4}-\d{2}-\d{2})/i);if(m)c.exp=m[1]}return c};
 Object.values(cards).forEach(norm);
+const EXPWARN=90; // days before expiry to start warning
+const expDays=c=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(c.exp||'');if(!m)return null;const n=new Date(),a=Date.UTC(+m[1],m[2]-1,+m[3]),b=Date.UTC(n.getFullYear(),n.getMonth(),n.getDate());return Math.round((a-b)/864e5)};
+const sameDoc=(a,b)=>(a.dtype||'')===(b.dtype||'')&&(a.country||'')===(b.country||'')&&(a.name||'').trim().toLowerCase()===(b.name||'').trim().toLowerCase();
+const superseded=c=>!CARD(c)&&!!c.exp&&Object.values(cards).some(d=>d!==c&&!d.del&&!CARD(d)&&!!d.exp&&d.exp>c.exp&&sameDoc(c,d));
+const expState=c=>{if(CARD(c))return null;const days=expDays(c);if(days===null)return null;
+  const cls=days<0?'exp':days<=EXPWARN?'soon':'ok';
+  const label=days<0?`Expired ${-days} day${-days===1?'':'s'} ago`:days===0?'Expires today':days<=EXPWARN?`Expires in ${days} day${days===1?'':'s'}`:`Expires ${c.exp}`;
+  const short=days<0?`Expired ${-days}d`:days===0?'Expires today':days<=EXPWARN?`${days}d left`:'';
+  return {days,cls,label,short,sup:superseded(c)}};
+const expWarn=c=>{const s=expState(c);return s&&!s.sup&&s.cls!=='ok'?s:null};
+const expBadge=c=>{const s=expWarn(c);return s?`<span class="xb ${s.cls}" title="${esc(s.label)}">⚠ ${esc(s.short)}</span>`:''};
 const cur_=c=>(c.imgs||[]).filter(i=>!i.old);
 const EMOJIS=['🛒','⛽','💊','🍔','☕','👕','🛠','🏨','✈️','🚆','🚗','🪪','🛂','🏥','🏦','🎟','📚','🏋️','🐾','📄'];
 const DEF={id:'🪪',docs:'📄',other:'📁'};
@@ -165,11 +179,14 @@ async function sync(){
 /* ---------- list ---------- */
 function render(){
   $('#addb').style.display=role==='read'?'none':'';$('#ttl').textContent=(CATS.find(x=>x[0]===tab)||[])[1]||'Cards';
-  $('#tabs').innerHTML=CATS.map(([k,n])=>`<button data-k="${k}" class="${k===tab?'on':''}">${n}</button>`).join('');
+  $('#tabs').innerHTML=CATS.map(([k,n])=>{const ws=Object.values(cards).filter(c=>!c.del&&c.cat===k&&expWarn(c)),ex=ws.some(c=>expWarn(c).days<0);
+    return `<button data-k="${k}" class="${k===tab?'on':''}">${n}${ws.length?`<i class="wb${ex?' exp':''}">${ws.length}</i>`:''}</button>`}).join('');
   const q=$('#q').value.trim().toLowerCase();
   const list=Object.values(cards).filter(c=>!c.del&&(q?full(c).toLowerCase().includes(q):c.cat===tab))
     .sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||(sort==='use'?(usage[b.id]||0)-(usage[a.id]||0):0)||full(a).localeCompare(full(b)));
-  $('#grid').innerHTML=list.map(c=>CARD(c)?loyTile(c):`<button class="t" data-id="${c.id}" style="background:${c.color}"><div class="ic ${c.icon?'im':''}">${iconHTML(c)}</div><span class="nm">${esc(c.name)}${c.label?`<small style="display:block;font-weight:400;opacity:.85">${esc(c.label)}</small>`:''}</span></button>`).join('')
+  const warns=list.map(c=>expWarn(c)).filter(Boolean),ne=warns.filter(s=>s.days<0).length,ns=warns.length-ne;
+  const wh=warns.length?`<div class="exphead${ne?' exp':''}">⚠ ${[ne?`${ne} document${ne===1?'':'s'} expired`:'',ns?`${ns} expiring within ${EXPWARN} days`:''].filter(Boolean).join(' · ')}</div>`:'';
+  $('#grid').innerHTML=wh+list.map(c=>CARD(c)?loyTile(c):`<button class="t" data-id="${c.id}" style="background:${c.color}"><div class="ic ${c.icon?'im':''}">${iconHTML(c)}</div><span class="nm">${esc(c.name)}${c.label?`<small style="display:block;font-weight:400;opacity:.85">${esc(c.label)}</small>`:''}</span>${expBadge(c)}</button>`).join('')
     ||`<div class="empty">${q?'No match.':'Nothing here yet. Tap + to add one.'}</div>`;
 }
 $('#tabs').onclick=e=>{const k=e.target.dataset.k;if(k){tab=k;$('#q').value='';render()}};
@@ -228,7 +245,9 @@ function fillView(c){
   const notes=c.notes?`<div class="notes">${esc(c.notes)}</div>`:'';
   const codeBox=c.code?`<div class="code"><div id="bc"></div>${hideNum(c)?'':`<div class="num">${esc(c.code)}</div>`}</div>`:'';
   const acts=`<div class="acts">${wr?`<button data-a="n">${ICN.n}Notes</button><button data-a="p">${ICN.c}Card Pictures</button><button data-a="m">${ICN.m}Move</button>`:''}<button data-a="s">${ICN.s}Share Card</button></div>`;
-  const banner=c.country&&!loy?`<div class="lc" style="background:linear-gradient(135deg,${c.color},${shade(c.color)});text-align:center"><div style="font-size:72px;line-height:1.15">${flag(c.country)}</div><div class="tg" style="font-size:15px">${esc((c.dtype&&DTS.find(x=>x[0]===c.dtype)[1]||'')+' · '+countryName(c.country))}</div></div>`:'';
+  const es=expState(c),ew=expWarn(c);
+  const exTag=es?`<div class="tg" style="font-size:13px;margin-top:6px;${ew?`display:inline-block;padding:3px 9px;border-radius:8px;background:${es.cls==='exp'?'#b3261e':'#b45309'};color:#fff`:''}">${ew?'⚠ ':''}${esc(es.label)}${es.sup?' · superseded':''}</div>`:'';
+  const banner=!loy&&(c.country||es)?`<div class="lc" style="background:linear-gradient(135deg,${c.color},${shade(c.color)});text-align:center">${c.country?`<div style="font-size:72px;line-height:1.15">${flag(c.country)}</div><div class="tg" style="font-size:15px">${esc((c.dtype&&DTS.find(x=>x[0]===c.dtype)[1]||'')+' · '+countryName(c.country))}</div>`:''}${exTag}</div>`:'';
   v.innerHTML=`<div class="bar"><button class="ib" id="b1">←</button><h2>${esc(loy?c.name:full(c))}</h2>${wr?`<button class="ib" id="pn"><svg viewBox="0 0 24 24" style="width:22px;height:22px;display:block;stroke:currentColor;fill:${c.pin?'currentColor':'none'};stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M9 4h6l-1 5 4 4v2H6v-2l4-4z"/><path d="M12 15v6"/></svg></button><button class="tl" id="ed">Edit</button>`:''}</div><div class="pane">`+
     (loy?`<div class="lc2">${headHTML(c)}${codeBox}</div>${acts}${notes}${photos}`
         :`${banner}${codeBox?`<div class="lc2" style="margin-bottom:12px">${codeBox}</div>`:''}${photos}${notes}`)+`</div>`;
@@ -350,7 +369,7 @@ function openEdit(id,pre,showPhotos){
   const s=old?{...old,imgs:old.imgs.map(i=>({...i}))}:{id:rid(),name:'',cat:tab,code:'',fmt:'QR',color:COLORS[0],imgs:[],notes:'',...(pre||{})};
   const blobs={},urls={},e=$('#edit');
   const pu=m=>blobs[m.n]?(urls[m.n]||(urls[m.n]=URL.createObjectURL(blobs[m.n]))):iu(m.n);
-  const grab=()=>{const nn=e.querySelector('#n');if(nn)s.name=nn.value;const lb2=e.querySelector('#lb2');if(lb2)s.label=lb2.value.trim();s.cat=e.querySelector('#c').value;s.code=e.querySelector('#cd').value.trim();s.fmt=e.querySelector('#f').value;s.notes=e.querySelector('#nt').value;const ec=e.querySelector('#ec');if(ec)s.ec=ec.value;const dm=e.querySelector('#dm');if(dm)s.dom=dm.value.trim();const dt=e.querySelector('#dt');if(dt){s.dtype=dt.value;s.country=e.querySelector('#co').value}const hd=e.querySelector('#nn');if(hd)s.nonum=hd.checked?1:0};
+  const grab=()=>{const nn=e.querySelector('#n');if(nn)s.name=nn.value;const lb2=e.querySelector('#lb2');if(lb2)s.label=lb2.value.trim();s.cat=e.querySelector('#c').value;s.code=e.querySelector('#cd').value.trim();s.fmt=e.querySelector('#f').value;s.notes=e.querySelector('#nt').value;const ec=e.querySelector('#ec');if(ec)s.ec=ec.value;const dm=e.querySelector('#dm');if(dm)s.dom=dm.value.trim();const dt=e.querySelector('#dt');if(dt){s.dtype=dt.value;s.country=e.querySelector('#co').value}const ex=e.querySelector('#ex');if(ex)s.exp=ex.value;const hd=e.querySelector('#nn');if(hd)s.nonum=hd.checked?1:0};
   const T=k=>SIDES.find(x=>x[0]===k)[1];
   const draw=()=>{
     const tile=m=>`<div data-i="${s.imgs.indexOf(m)}" style="${m.old?'opacity:.6':''}"><img src="${pu(m)}"><span class="bd">${esc(capText(m))}</span></div>`;
@@ -361,6 +380,7 @@ function openEdit(id,pre,showPhotos){
     ${CARD(s)?`<label>Label (optional, e.g. whose card it is)</label><input class="in" id="lb2" value="${esc(s.label||'')}" placeholder="e.g. Anna">`:''}
     <label>Type</label><select class="in" id="c">${CATS.map(([k,n])=>`<option value="${k}" ${k===s.cat?'selected':''}>${n}</option>`).join('')}</select>
     ${!CARD(s)?`<label>Document (used to draw the preview with the national flag)</label><div class="row"><select class="in" id="dt">${DTS.map(([k,n])=>`<option value="${k}" ${k===(s.dtype||'')?'selected':''}>${n}</option>`).join('')}</select><select class="in" id="co"><option value="">Country…</option>${COUNTRIES.map(([k,n])=>`<option value="${k}" ${k===s.country?'selected':''}>${esc(n)}</option>`).join('')}</select></div>`:''}
+    ${!CARD(s)?`<label>Expiration date (optional)</label><input class="in" type="date" id="ex" value="${esc(s.exp||'')}">`:''}
     <label>Barcode / number (optional)</label><div class="row"><input class="in" id="cd" value="${esc(s.code)}"><button class="btn" id="sc">Scan</button></div>
     ${!CARD(s)?`<div style="margin-top:8px"><button class="btn" id="mz" style="width:100%">Scan MRZ (camera or photo)</button></div>`:''}
     <label>Barcode format</label><select class="in" id="f">${FMTS.map(([k,n])=>`<option value="${k}" ${k===s.fmt?'selected':''}>${n}</option>`).join('')}</select>
@@ -388,6 +408,7 @@ function openEdit(id,pre,showPhotos){
     e.querySelector('#c').onchange=()=>{grab();draw()};
     e.querySelector('#f').onchange=ev=>{e.querySelector('#ecr').hidden=ev.target.value!=='QR'};
     const dtc=e.querySelector('#dt');if(dtc)dtc.onchange=e.querySelector('#co').onchange=()=>{grab();if(!s.name&&s.dtype&&s.country)s.name=DTS.find(x=>x[0]===s.dtype)[1]+' '+countryName(s.country);draw()};
+    (e.querySelector('#ex')||{}).onchange=()=>{grab();draw()};
     (e.querySelector('#cp')||{}).onchange=ev=>{grab();s.color=ev.target.value;s.lock=true;draw()};
     e.querySelectorAll('.th [data-i]').forEach(d=>d.onclick=()=>{grab();photoMenu(s,+d.dataset.i,blobs,draw,pick)});
     e.querySelectorAll('[data-e]').forEach(x=>x.onclick=()=>{grab();s.emoji=x.dataset.e;s.icon='';draw()});
@@ -405,7 +426,8 @@ function openEdit(id,pre,showPhotos){
         if(!s.dtype)s.dtype=res.type==='TD3'?'PASSPORT':'ID';
         if(res.c2)s.country=res.c2;
         if(res.nm)s.name=tc(res.nm);
-        const vl='Born '+mrzDate(res.dob)+' · expires '+mrzDate(res.exp,1);
+        s.exp=mrzDate(res.exp,1);
+        const vl='Born '+mrzDate(res.dob);
         if(!(s.notes||'').includes(vl))s.notes=(s.notes?s.notes+'\n':'')+vl;
         draw();toast('Read from MRZ')})};
     if(old)e.querySelector('#dl').onclick=()=>{if(!confirm('Delete "'+old.name+'"?'))return;cards[s.id]={...old,del:true,u:Date.now()};save();closeAll(2);render();sync()};
@@ -709,7 +731,7 @@ function openSettings(){const md=$('#ask');
 $('#sync').onclick=openSettings;
 
 /* ---------- start ---------- */
-const VER='v50';
+const VER='v51';
 addEventListener('error',e=>{const d=$('#dot');if(d)d.textContent='error: '+e.message});
 if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='update'&&!stack.length)location.reload()});
 render();
