@@ -32,6 +32,11 @@ server {
     }
 }
 ```
+### Moving the data folder outside the webroot
+Optional: copy config.example.php to config.php (next to api.php) and set `$DATA_DIR` to a folder
+outside the webroot, e.g. `/var/lib/mycards`. Without config.php the data folder stays `data/` next to
+api.php. An external folder needs no .htaccess / nginx deny rule (still make it writable by PHP).
+
 ## Test the security
 1. Open https://example.com/MyCards/data/keys.php in a browser. It must not show anything, only an error such as 404. Try the same with data/c_….json once you have cards.
 2. Open the app and let it sync. If it loads your cards, PHP can read the keys and write the data
@@ -39,7 +44,8 @@ server {
 # SETUP
 1. Copy keys.example.php to data/keys.php and put a long random key per person/device into it
    ($WRITE_KEYS = can edit, $READ_KEYS = view only). data/ holds your keys, cards and photos:
-   back up only that folder, and when updating the app upload everything except data/.
+   back up only that folder, and when updating the app upload everything except data/ (and config.php,
+   if you use one).
 2. Upload this whole folder to your server (HTTPS required), e.g. https://example.com/MyCards/ — including ocr/ (the ~6 MB OCR engine behind "Read MRZ from photo").
    Make sure data/ is writable by PHP (chmod 750/770).
    Apache: data/.htaccess already blocks direct access. Nginx: add  location /wallet/data { deny all; }

@@ -1,8 +1,12 @@
 <?php
-// Access keys live in data/keys.php (see keys.example.php), so they are backed up with the data folder
+// Optional config.php (see config.example.php) can set $DATA_DIR to move the data folder,
+// e.g. outside the webroot. Default: data/ next to this file.
+if (is_file(__DIR__ . '/config.php')) require __DIR__ . '/config.php';
+$D = rtrim($DATA_DIR ?? __DIR__ . '/data', '/\\') . '/';
+// Access keys live in the data folder (see keys.example.php), so they are backed up with the data folder
 // and never overwritten by an update. (An old keys.php next to this file is still accepted.)
-$kf = is_file(__DIR__ . '/data/keys.php') ? __DIR__ . '/data/keys.php' : __DIR__ . '/keys.php';
-if (!is_file($kf)) { http_response_code(500); exit('data/keys.php missing: copy keys.example.php to data/keys.php and edit it'); }
+$kf = is_file($D . 'keys.php') ? $D . 'keys.php' : __DIR__ . '/keys.php';
+if (!is_file($kf)) { http_response_code(500); exit('keys.php missing in data folder ' . $D . ': copy keys.example.php to keys.php there and edit it'); }
 require $kf;   // defines $WRITE_KEYS and $READ_KEYS
 $t = $_SERVER['HTTP_X_TOKEN'] ?? ($_GET['t'] ?? '');
 $role = null;
@@ -13,7 +17,6 @@ if ($t !== '') {
 if (!$role) { http_response_code(401); exit('unauthorized'); }
 header('X-Role: ' . $role);
 header('Cache-Control: no-store');
-$D = __DIR__ . '/data/';
 @mkdir($D . 'img', 0750, true);
 function sid($s) { return preg_replace('/[^a-zA-Z0-9_]/', '', (string)$s); }
 $a = $_GET['a'] ?? '';
@@ -28,13 +31,13 @@ if ($a === 'list') {
   if (!$c || empty($c['id'])) { http_response_code(400); exit; }
   $f = $D . 'c_' . sid($c['id']) . '.json';
   if (is_file($f)) { $old = json_decode(file_get_contents($f), true); if (($old['u'] ?? 0) > ($c['u'] ?? 0)) { echo '{"skipped":1}'; exit; } }
-  if(@file_put_contents($f, json_encode($c), LOCK_EX)===false){http_response_code(500);exit('could not write: is data/ writable by PHP?');}
+  if(@file_put_contents($f, json_encode($c), LOCK_EX)===false){http_response_code(500);exit('could not write: is the data folder writable by PHP?');}
   echo '{"ok":1}';
 } elseif ($a === 'up') {
   if ($role !== 'write') { http_response_code(403); exit('read-only'); }
   $b = file_get_contents('php://input');
   if (strlen($b) < 100 || strlen($b) > 8000000) { http_response_code(413); exit; }
-  if(@file_put_contents($D . 'img/' . sid($_GET['n'] ?? '') . '.jpg', $b)===false){http_response_code(500);exit('could not write: is data/ writable by PHP?');}
+  if(@file_put_contents($D . 'img/' . sid($_GET['n'] ?? '') . '.jpg', $b)===false){http_response_code(500);exit('could not write: is the data folder writable by PHP?');}
   echo '{"ok":1}';
 } elseif ($a === 'img') {
   $f = $D . 'img/' . sid($_GET['n'] ?? '') . '.jpg';
